@@ -8,7 +8,7 @@ echo [1/4] Checking prerequisites...
 echo.
 
 echo Checking Python version...
-python --version || (
+py --version || python --version || python3 --version || (
     echo ERROR: Python not found. Please install Python 3.10+
     pause
     exit /b 1

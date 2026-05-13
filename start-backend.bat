@@ -7,7 +7,7 @@ echo.
 cd backend
 
 echo Checking Python version...
-python --version
+py --version || python --version
 echo.
 
 echo Starting backend server...
@@ -15,4 +15,4 @@ echo Backend will be available at: http://localhost:8000
 echo Press Ctrl+C to stop
 echo.
 
-uvicorn main:app --reload
+py -m uvicorn main:app --reload || python -m uvicorn main:app --reload
