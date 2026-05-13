@@ -20,6 +20,19 @@ from core import (
     get_queue_size,
     ws_manager,
 )
+from social import (
+    auth_manager,
+    post_manager,
+    schedule_manager,
+    ai_assistant,
+    PlatformConnection,
+    PostCreate,
+    Post,
+    ScheduleRequest,
+    ScheduledPost,
+    AIAssistantRequest,
+    AIAssistantResponse,
+)
 
 # Load environment variables
 load_dotenv()
@@ -281,6 +294,164 @@ async def websocket_endpoint(websocket: WebSocket, batch_id: str):
             await websocket.receive_text()
     except WebSocketDisconnect:
         ws_manager.disconnect(batch_id)
+
+
+# Social Media Management Endpoints
+
+@app.get("/social/auth/{platform}")
+async def get_auth_url(platform: str):
+    """Get OAuth authorization URL for social media platform."""
+    try:
+        redirect_uri = "http://localhost:3000/auth/callback"
+        auth_url = auth_manager.get_auth_url(platform, redirect_uri)
+        return {"auth_url": auth_url, "platform": platform}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/social/auth/{platform}/callback")
+async def auth_callback(platform: str, code: str):
+    """Handle OAuth callback and exchange code for token."""
+    try:
+        redirect_uri = "http://localhost:3000/auth/callback"
+        token_data = await auth_manager.exchange_code_for_token(platform, code, redirect_uri)
+
+        # Store connection (using "default_user" for now - will add user auth later)
+        user_id = "default_user"
+        auth_manager.store_connection(user_id, platform, token_data)
+
+        return {"success": True, "platform": platform}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/social/connections")
+async def get_connections():
+    """Get all connected social media platforms."""
+    user_id = "default_user"
+    connections = []
+
+    for platform in ["facebook", "twitter", "instagram", "linkedin"]:
+        conn = auth_manager.get_connection(user_id, platform)
+        connections.append(PlatformConnection(
+            platform=platform,
+            connected=conn is not None,
+            username=None  # Will add username from platform API later
+        ))
+
+    return {"connections": connections}
+
+
+@app.post("/social/posts", response_model=Post)
+async def create_post(post_data: PostCreate):
+    """Create a new social media post."""
+    user_id = "default_user"
+    post = post_manager.create_post(user_id, post_data)
+    return post
+
+
+@app.get("/social/posts")
+async def get_posts(platform: str = None, status: str = None):
+    """Get all posts with optional filters."""
+    user_id = "default_user"
+    posts = post_manager.get_posts(user_id, platform, status)
+    return {"posts": posts}
+
+
+@app.get("/social/posts/{post_id}", response_model=Post)
+async def get_post(post_id: str):
+    """Get specific post."""
+    user_id = "default_user"
+    post = post_manager.get_post(user_id, post_id)
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    return post
+
+
+@app.put("/social/posts/{post_id}", response_model=Post)
+async def update_post(post_id: str, updates: dict):
+    """Update post."""
+    user_id = "default_user"
+    post = post_manager.update_post(user_id, post_id, updates)
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    return post
+
+
+@app.delete("/social/posts/{post_id}")
+async def delete_post(post_id: str):
+    """Delete post."""
+    user_id = "default_user"
+    success = post_manager.delete_post(user_id, post_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Post not found")
+    return {"success": True}
+
+
+@app.post("/social/posts/{post_id}/publish")
+async def publish_post(post_id: str):
+    """Publish post to platform."""
+    user_id = "default_user"
+    post = post_manager.get_post(user_id, post_id)
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+
+    # Get access token
+    conn = auth_manager.get_connection(user_id, post.platform)
+    if not conn:
+        raise HTTPException(status_code=400, detail=f"Platform {post.platform} not connected")
+
+    success = await post_manager.publish_post(user_id, post_id, conn["access_token"])
+    return {"success": success}
+
+
+@app.post("/social/schedule", response_model=ScheduledPost)
+async def create_schedule(request: ScheduleRequest):
+    """Create scheduled post with AI optimization."""
+    user_id = "default_user"
+    scheduled_post = schedule_manager.create_schedule(user_id, request)
+    return scheduled_post
+
+
+@app.get("/social/schedule")
+async def get_scheduled_posts(platform: str = None):
+    """Get all scheduled posts."""
+    user_id = "default_user"
+    posts = schedule_manager.get_scheduled_posts(user_id, platform)
+    return {"scheduled_posts": posts}
+
+
+@app.get("/social/schedule/suggestions")
+async def get_scheduling_suggestions(platform: str):
+    """Get AI-powered scheduling suggestions."""
+    user_id = "default_user"
+    suggestions = schedule_manager.get_scheduling_suggestions(platform, user_id)
+    return {"suggestions": suggestions}
+
+
+@app.delete("/social/schedule/{post_id}")
+async def delete_scheduled_post(post_id: str):
+    """Delete scheduled post."""
+    user_id = "default_user"
+    success = schedule_manager.delete_schedule(user_id, post_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Scheduled post not found")
+    return {"success": True}
+
+
+@app.post("/social/assistant", response_model=AIAssistantResponse)
+async def chat_with_assistant(request: AIAssistantRequest):
+    """Chat with AI assistant."""
+    user_id = "default_user"
+    response = await ai_assistant.process_message(user_id, request.message, request.context)
+    return AIAssistantResponse(**response)
+
+
+@app.get("/social/assistant/tools")
+async def get_assistant_tools():
+    """Get available AI assistant tools."""
+    tools = ai_assistant.get_available_tools()
+    return {"tools": tools}
 
 
 if __name__ == "__main__":
