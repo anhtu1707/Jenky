@@ -49,6 +49,10 @@ models/
 !tsconfig.json
 !tailwind.config.ts
 
+# Documentation (keep only README.md)
+*.md
+!README.md
+
 # Next.js
 .next/
 out/
