@@ -4,11 +4,13 @@ import { useState, useEffect, useCallback } from "react";
 import GenerationForm from "@/components/GenerationForm";
 import QueueStatus from "@/components/QueueStatus";
 import ResultGallery from "@/components/ResultGallery";
+import Sidebar from "@/components/Sidebar";
 import { GenerationRequest, GeneratedImage, WebSocketEvent } from "@/lib/types";
 import { submitBatch, getQueueStatus } from "@/lib/api";
 import { GenerationWebSocket } from "@/lib/websocket";
 
 export default function HomePage() {
+  const [activeTab, setActiveTab] = useState("generate");
   const [isGenerating, setIsGenerating] = useState(false);
   const [queueDepth, setQueueDepth] = useState(0);
   const [currentJob, setCurrentJob] = useState<{
@@ -158,80 +160,110 @@ export default function HomePage() {
         </div>
       </nav>
 
-      {/* Hero Section */}
-      <section className="max-w-7xl mx-auto px-xl py-hero">
-        <div className="text-center">
-          <h2 className="text-display-hero text-vercel-black mb-lg">
-            Generate Images with AI
-          </h2>
-          <p className="text-body-large text-gray-600 max-w-2xl mx-auto">
-            Self-hosted image generation with Stable Diffusion, SDXL, and FLUX.
-            Batch processing with real-time progress tracking.
-          </p>
-        </div>
-      </section>
+      {/* Sidebar */}
+      <Sidebar activeTab={activeTab} onTabChange={setActiveTab} />
 
-      {/* Error Banner */}
-      {error && (
-        <section className="max-w-7xl mx-auto px-xl pb-lg">
-          <div className="bg-block-pink border-l-4 border-error-red p-lg rounded-comfortable">
-            <div className="flex items-start gap-md">
-              <span className="text-2xl">⚠️</span>
-              <div>
-                <h3 className="text-body-semibold text-vercel-black mb-sm">
-                  Generation Error
-                </h3>
-                <p className="text-body text-gray-600">{error}</p>
+      {/* Main Content with Sidebar Offset */}
+      <div className="ml-64">
+        {/* Error Banner */}
+        {error && (
+          <section className="max-w-7xl mx-auto px-xl pt-lg">
+            <div className="bg-block-pink border-l-4 border-error-red p-lg rounded-comfortable">
+              <div className="flex items-start gap-md">
+                <span className="text-2xl">⚠️</span>
+                <div>
+                  <h3 className="text-body-semibold text-vercel-black mb-sm">
+                    Generation Error
+                  </h3>
+                  <p className="text-body text-gray-600">{error}</p>
+                </div>
+                <button
+                  onClick={() => setError(null)}
+                  className="ml-auto text-gray-600 hover:text-vercel-black"
+                >
+                  ✕
+                </button>
               </div>
-              <button
-                onClick={() => setError(null)}
-                className="ml-auto text-gray-600 hover:text-vercel-black"
-              >
-                ✕
-              </button>
             </div>
-          </div>
-        </section>
-      )}
+          </section>
+        )}
 
-      {/* Main Content */}
-      <section className="max-w-7xl mx-auto px-xl pb-section">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-xl">
-          {/* Generation Form */}
-          <div className="lg:col-span-2">
+        {/* Tab Content */}
+        {activeTab === "generate" && (
+          <>
+            {/* Hero Section */}
+            <section className="max-w-7xl mx-auto px-xl py-hero">
+              <div className="text-center">
+                <h2 className="text-display-hero text-vercel-black mb-lg">
+                  Generate Images with AI
+                </h2>
+                <p className="text-body-large text-gray-600 max-w-2xl mx-auto">
+                  Self-hosted image generation with Stable Diffusion, SDXL, and FLUX.
+                  Batch processing with real-time progress tracking.
+                </p>
+              </div>
+            </section>
+
+            {/* Main Content */}
+            <section className="max-w-7xl mx-auto px-xl pb-section">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-xl">
+                {/* Generation Form */}
+                <div className="lg:col-span-2">
+                  <div className="bg-vercel-white shadow-card rounded-comfortable p-xl">
+                    <h3 className="text-heading-lg mb-lg">Generate</h3>
+                    <GenerationForm
+                      onSubmit={handleSubmit}
+                      isGenerating={isGenerating}
+                    />
+                  </div>
+                </div>
+
+                {/* Queue Status */}
+                <div>
+                  <div className="bg-vercel-white shadow-card rounded-comfortable p-xl sticky top-24">
+                    <QueueStatus queueDepth={queueDepth} currentJob={currentJob} />
+                  </div>
+                </div>
+              </div>
+            </section>
+          </>
+        )}
+
+        {activeTab === "gallery" && (
+          <section className="max-w-7xl mx-auto px-xl py-section">
             <div className="bg-vercel-white shadow-card rounded-comfortable p-xl">
-              <h3 className="text-heading-lg mb-lg">Generate</h3>
-              <GenerationForm
-                onSubmit={handleSubmit}
-                isGenerating={isGenerating}
-              />
+              <ResultGallery images={images} onClearGallery={handleClearGallery} />
             </div>
-          </div>
+          </section>
+        )}
 
-          {/* Queue Status */}
-          <div>
-            <div className="bg-vercel-white shadow-card rounded-comfortable p-xl sticky top-24">
-              <QueueStatus queueDepth={queueDepth} currentJob={currentJob} />
+        {activeTab === "history" && (
+          <section className="max-w-7xl mx-auto px-xl py-section">
+            <div className="bg-vercel-white shadow-card rounded-comfortable p-xl">
+              <h2 className="text-heading-lg mb-lg">Generation History</h2>
+              <p className="text-body text-gray-600">Coming soon...</p>
             </div>
-          </div>
-        </div>
+          </section>
+        )}
 
-        {/* Result Gallery */}
-        <div className="mt-xl">
-          <div className="bg-vercel-white shadow-card rounded-comfortable p-xl">
-            <ResultGallery images={images} onClearGallery={handleClearGallery} />
-          </div>
-        </div>
-      </section>
+        {activeTab === "settings" && (
+          <section className="max-w-7xl mx-auto px-xl py-section">
+            <div className="bg-vercel-white shadow-card rounded-comfortable p-xl">
+              <h2 className="text-heading-lg mb-lg">Settings</h2>
+              <p className="text-body text-gray-600">Coming soon...</p>
+            </div>
+          </section>
+        )}
 
-      {/* Footer */}
-      <footer className="border-t border-gray-100 py-xl">
-        <div className="max-w-7xl mx-auto px-xl text-center">
-          <p className="text-caption text-gray-600">
-            Built with ❤️ using Claude Code • Phase 5 Complete
-          </p>
-        </div>
-      </footer>
+        {/* Footer */}
+        <footer className="border-t border-gray-100 py-xl">
+          <div className="max-w-7xl mx-auto px-xl text-center">
+            <p className="text-caption text-gray-600">
+              Built with ❤️ using Claude Code • Phase 6 Complete
+            </p>
+          </div>
+        </footer>
+      </div>
     </main>
   );
 }
