@@ -279,5 +279,3 @@ MIT
 - [ ] Future: img2img pipeline
 
 ---
-
-**Built with ❤️ using Claude Code**

@@ -2,6 +2,7 @@
 
 import { GeneratedImage } from "@/lib/types";
 import ImageCard from "./ImageCard";
+import { Download, Trash2 } from "lucide-react";
 
 interface ResultGalleryProps {
   images: GeneratedImage[];
@@ -39,15 +40,17 @@ export default function ResultGallery({ images, onClearGallery }: ResultGalleryP
         <div className="flex items-center gap-md">
           <button
             onClick={handleDownloadAll}
-            className="px-4 py-2 bg-vercel-white text-vercel-black text-button rounded-standard shadow-border hover:shadow-elevation transition-shadow"
+            className="px-4 py-2 bg-vercel-white text-vercel-black text-button rounded-standard shadow-border hover:shadow-elevation transition-shadow flex items-center gap-2"
           >
+            <Download size={16} />
             Download All
           </button>
           {onClearGallery && (
             <button
               onClick={onClearGallery}
-              className="px-4 py-2 bg-vercel-white text-gray-600 text-button rounded-standard shadow-border hover:shadow-elevation hover:text-vercel-black transition-all"
+              className="px-4 py-2 bg-vercel-white text-gray-600 text-button rounded-standard shadow-border hover:shadow-elevation hover:text-vercel-black transition-all flex items-center gap-2"
             >
+              <Trash2 size={16} />
               Clear Gallery
             </button>
           )}

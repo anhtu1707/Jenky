@@ -2,6 +2,7 @@
 
 import { GeneratedImage } from "@/lib/types";
 import StatusBadge from "./StatusBadge";
+import { Download } from "lucide-react";
 
 interface ImageCardProps {
   image: GeneratedImage;
@@ -30,8 +31,9 @@ export default function ImageCard({ image }: ImageCardProps) {
         <div className="absolute inset-0 bg-vercel-black bg-opacity-0 group-hover:bg-opacity-40 transition-all duration-200 flex items-center justify-center">
           <button
             onClick={handleDownload}
-            className="opacity-0 group-hover:opacity-100 transition-opacity px-4 py-2 bg-vercel-white text-vercel-black rounded-standard text-button font-medium"
+            className="opacity-0 group-hover:opacity-100 transition-opacity px-4 py-2 bg-vercel-white text-vercel-black rounded-standard text-button font-medium flex items-center gap-2"
           >
+            <Download size={16} />
             Download
           </button>
         </div>

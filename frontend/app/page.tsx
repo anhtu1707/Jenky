@@ -5,9 +5,12 @@ import GenerationForm from "@/components/GenerationForm";
 import QueueStatus from "@/components/QueueStatus";
 import ResultGallery from "@/components/ResultGallery";
 import Sidebar from "@/components/Sidebar";
+import HistoryTab from "@/components/HistoryTab";
+import SettingsTab from "@/components/SettingsTab";
 import { GenerationRequest, GeneratedImage, WebSocketEvent } from "@/lib/types";
 import { submitBatch, getQueueStatus } from "@/lib/api";
 import { GenerationWebSocket } from "@/lib/websocket";
+import { AlertTriangle, X } from "lucide-react";
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState("generate");
@@ -55,16 +58,16 @@ export default function HomePage() {
     try {
       // Submit batch to backend
       const response = await submitBatch(request);
-      console.log("✓ Batch submitted:", response.batch_id);
+      console.log("Batch submitted:", response.batch_id);
 
       // Connect WebSocket for real-time updates
       const websocket = new GenerationWebSocket(response.batch_id, {
         onConnect: () => {
-          console.log("✓ WebSocket connected");
+          console.log("WebSocket connected");
         },
 
         onProcessing: (event: WebSocketEvent) => {
-          console.log(`⚙️ Processing ${event.index}/${event.total}`);
+          console.log(`Processing ${event.index}/${event.total}`);
           setCurrentJob({
             index: event.index,
             total: event.total,
@@ -74,7 +77,7 @@ export default function HomePage() {
         },
 
         onDone: (event: WebSocketEvent) => {
-          console.log(`✓ Done ${event.index}/${event.total}`);
+          console.log(`Done ${event.index}/${event.total}`);
 
           // Add image to gallery
           if (event.image && event.seed !== undefined) {
@@ -99,7 +102,7 @@ export default function HomePage() {
 
           // If last job, cleanup
           if (event.is_last) {
-            console.log("🎉 Batch complete!");
+            console.log("Batch complete!");
             setTimeout(() => {
               setIsGenerating(false);
               setCurrentJob(null);
@@ -109,7 +112,7 @@ export default function HomePage() {
         },
 
         onError: (event: WebSocketEvent) => {
-          console.error(`❌ Error ${event.index}/${event.total}:`, event.error);
+          console.error(`Error ${event.index}/${event.total}:`, event.error);
           setError(event.error || "Generation failed");
           setCurrentJob({
             index: event.index,
@@ -128,7 +131,7 @@ export default function HomePage() {
         },
 
         onDisconnect: () => {
-          console.log("🔌 WebSocket disconnected");
+          console.log("WebSocket disconnected");
         },
       });
 
@@ -161,7 +164,12 @@ export default function HomePage() {
       </nav>
 
       {/* Sidebar */}
-      <Sidebar activeTab={activeTab} onTabChange={setActiveTab} />
+      <Sidebar
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        queueDepth={queueDepth}
+        totalGenerated={images.length}
+      />
 
       {/* Main Content with Sidebar Offset */}
       <div className="ml-64">
@@ -170,7 +178,7 @@ export default function HomePage() {
           <section className="max-w-7xl mx-auto px-xl pt-lg">
             <div className="bg-block-pink border-l-4 border-error-red p-lg rounded-comfortable">
               <div className="flex items-start gap-md">
-                <span className="text-2xl">⚠️</span>
+                <AlertTriangle size={24} className="text-error-red flex-shrink-0" />
                 <div>
                   <h3 className="text-body-semibold text-vercel-black mb-sm">
                     Generation Error
@@ -181,7 +189,7 @@ export default function HomePage() {
                   onClick={() => setError(null)}
                   className="ml-auto text-gray-600 hover:text-vercel-black"
                 >
-                  ✕
+                  <X size={20} />
                 </button>
               </div>
             </div>
@@ -240,8 +248,7 @@ export default function HomePage() {
         {activeTab === "history" && (
           <section className="max-w-7xl mx-auto px-xl py-section">
             <div className="bg-vercel-white shadow-card rounded-comfortable p-xl">
-              <h2 className="text-heading-lg mb-lg">Generation History</h2>
-              <p className="text-body text-gray-600">Coming soon...</p>
+              <HistoryTab />
             </div>
           </section>
         )}
@@ -249,8 +256,7 @@ export default function HomePage() {
         {activeTab === "settings" && (
           <section className="max-w-7xl mx-auto px-xl py-section">
             <div className="bg-vercel-white shadow-card rounded-comfortable p-xl">
-              <h2 className="text-heading-lg mb-lg">Settings</h2>
-              <p className="text-body text-gray-600">Coming soon...</p>
+              <SettingsTab />
             </div>
           </section>
         )}
@@ -259,7 +265,7 @@ export default function HomePage() {
         <footer className="border-t border-gray-100 py-xl">
           <div className="max-w-7xl mx-auto px-xl text-center">
             <p className="text-caption text-gray-600">
-              Built with ❤️ using Claude Code • Phase 6 Complete
+              Built with Claude Code • Phase 6 Complete
             </p>
           </div>
         </footer>
