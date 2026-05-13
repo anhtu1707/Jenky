@@ -1,4 +1,4 @@
-"""Status badge component with pastel colors."""
+// Status badge component with pastel colors
 
 interface StatusBadgeProps {
   status: "waiting" | "processing" | "success" | "error";

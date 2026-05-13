@@ -1,4 +1,4 @@
-"""Animated progress bar component."""
+// Animated progress bar component
 
 interface ProgressBarProps {
   current: number;
