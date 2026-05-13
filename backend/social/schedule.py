@@ -3,13 +3,16 @@ from typing import List, Optional
 from datetime import datetime, timedelta
 import uuid
 from .schemas import ScheduledPost, ScheduleRequest
+from database import get_engine, get_session, init_db
+from database.models import ScheduledPost as DBScheduledPost
 
 
 class ScheduleManager:
     """Manages AI-powered post scheduling."""
 
     def __init__(self):
-        self.scheduled_posts = {}  # In-memory storage
+        self.engine = init_db()
+        self.session = get_session(self.engine)
 
     def get_optimal_time(self, platform: str, user_id: str) -> datetime:
         """
@@ -47,55 +50,111 @@ class ScheduleManager:
         else:
             scheduled_time = request.preferred_time or datetime.now() + timedelta(hours=1)
 
-        scheduled_post = ScheduledPost(
+        # Create database record
+        db_post = DBScheduledPost(
             id=post_id,
+            user_id=user_id,
             platform=request.platform,
             content=request.content,
             scheduled_time=scheduled_time,
-            status="pending",
-            created_at=datetime.now()
+            status="pending"
         )
 
-        if user_id not in self.scheduled_posts:
-            self.scheduled_posts[user_id] = []
+        self.session.add(db_post)
+        self.session.commit()
+        self.session.refresh(db_post)
 
-        self.scheduled_posts[user_id].append(scheduled_post)
-        return scheduled_post
+        # Convert to Pydantic model
+        return ScheduledPost(
+            id=db_post.id,
+            platform=db_post.platform,
+            content=db_post.content,
+            scheduled_time=db_post.scheduled_time,
+            status=db_post.status,
+            created_at=db_post.created_at,
+            engagement_score=db_post.engagement_score
+        )
 
     def get_scheduled_posts(self, user_id: str, platform: str = None) -> List[ScheduledPost]:
         """Get scheduled posts for user."""
-        user_posts = self.scheduled_posts.get(user_id, [])
+        query = self.session.query(DBScheduledPost).filter(DBScheduledPost.user_id == user_id)
 
         if platform:
-            user_posts = [p for p in user_posts if p.platform == platform]
+            query = query.filter(DBScheduledPost.platform == platform)
 
         # Sort by scheduled time
-        user_posts.sort(key=lambda p: p.scheduled_time)
-        return user_posts
+        db_posts = query.order_by(DBScheduledPost.scheduled_time).all()
+
+        # Convert to Pydantic models
+        return [
+            ScheduledPost(
+                id=p.id,
+                platform=p.platform,
+                content=p.content,
+                scheduled_time=p.scheduled_time,
+                status=p.status,
+                created_at=p.created_at,
+                engagement_score=p.engagement_score
+            )
+            for p in db_posts
+        ]
 
     def get_scheduled_post(self, user_id: str, post_id: str) -> Optional[ScheduledPost]:
         """Get specific scheduled post."""
-        user_posts = self.scheduled_posts.get(user_id, [])
-        for post in user_posts:
-            if post.id == post_id:
-                return post
-        return None
+        db_post = self.session.query(DBScheduledPost).filter(
+            DBScheduledPost.user_id == user_id,
+            DBScheduledPost.id == post_id
+        ).first()
+
+        if not db_post:
+            return None
+
+        return ScheduledPost(
+            id=db_post.id,
+            platform=db_post.platform,
+            content=db_post.content,
+            scheduled_time=db_post.scheduled_time,
+            status=db_post.status,
+            created_at=db_post.created_at,
+            engagement_score=db_post.engagement_score
+        )
 
     def update_schedule(self, user_id: str, post_id: str, new_time: datetime) -> Optional[ScheduledPost]:
         """Update scheduled time."""
-        post = self.get_scheduled_post(user_id, post_id)
-        if post:
-            post.scheduled_time = new_time
-        return post
+        db_post = self.session.query(DBScheduledPost).filter(
+            DBScheduledPost.user_id == user_id,
+            DBScheduledPost.id == post_id
+        ).first()
+
+        if not db_post:
+            return None
+
+        db_post.scheduled_time = new_time
+        self.session.commit()
+        self.session.refresh(db_post)
+
+        return ScheduledPost(
+            id=db_post.id,
+            platform=db_post.platform,
+            content=db_post.content,
+            scheduled_time=db_post.scheduled_time,
+            status=db_post.status,
+            created_at=db_post.created_at,
+            engagement_score=db_post.engagement_score
+        )
 
     def delete_schedule(self, user_id: str, post_id: str) -> bool:
         """Delete scheduled post."""
-        if user_id not in self.scheduled_posts:
+        db_post = self.session.query(DBScheduledPost).filter(
+            DBScheduledPost.user_id == user_id,
+            DBScheduledPost.id == post_id
+        ).first()
+
+        if not db_post:
             return False
 
-        self.scheduled_posts[user_id] = [
-            p for p in self.scheduled_posts[user_id] if p.id != post_id
-        ]
+        self.session.delete(db_post)
+        self.session.commit()
         return True
 
     async def process_due_posts(self):
@@ -105,12 +164,18 @@ class ScheduleManager:
         """
         now = datetime.now()
 
-        for user_id, posts in self.scheduled_posts.items():
-            for post in posts:
-                if post.status == "pending" and post.scheduled_time <= now:
-                    # Publish post (placeholder)
-                    post.status = "posted"
-                    # In real implementation, call platform API here
+        # Get all pending posts that are due
+        due_posts = self.session.query(DBScheduledPost).filter(
+            DBScheduledPost.status == "pending",
+            DBScheduledPost.scheduled_time <= now
+        ).all()
+
+        for db_post in due_posts:
+            # Publish post (placeholder)
+            db_post.status = "posted"
+            # In real implementation, call platform API here
+
+        self.session.commit()
 
     def get_scheduling_suggestions(self, platform: str, user_id: str) -> List[dict]:
         """

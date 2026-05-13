@@ -1,6 +1,7 @@
 """AI Assistant with tool calling capabilities."""
 from typing import List, Dict, Any
 import json
+from .ai_assistant import ai_assistant as ai_content_generator
 
 
 class AIAssistant:
@@ -8,6 +9,7 @@ class AIAssistant:
 
     def __init__(self):
         self.conversation_history = {}
+        self.content_generator = ai_content_generator
         self.available_tools = {
             "generate_image": {
                 "description": "Generate an AI image for social media post",
@@ -53,7 +55,7 @@ class AIAssistant:
         # Analyze message for tool calling intent
         tool_calls = self._detect_tool_calls(message)
 
-        # Generate response
+        # Generate response using real AI
         response_message = await self._generate_response(message, tool_calls, context)
 
         # Store assistant response
@@ -112,19 +114,34 @@ class AIAssistant:
 
     async def _generate_response(self, message: str, tool_calls: List[Dict], context: Dict = None) -> str:
         """
-        Generate AI response.
-
-        Placeholder - will use LLM API (OpenAI/Anthropic) for real responses.
+        Generate AI response using OpenAI/Anthropic.
         """
         if tool_calls:
             tools_str = ", ".join([tc["tool"] for tc in tool_calls])
             return f"I'll help you with that. I'm calling these tools: {tools_str}"
 
-        # Default responses for common queries
-        message_lower = message.lower()
+        # Use real AI for responses
+        try:
+            # Check if it's a content generation request
+            message_lower = message.lower()
 
-        if "help" in message_lower or "what can you do" in message_lower:
-            return """I can help you with:
+            if any(word in message_lower for word in ["write", "create post", "post about", "content for"]):
+                # Extract topic and platform
+                topic = self._extract_content(message)
+                platform = self._extract_platform(message)
+                tone = "professional" if "professional" in message_lower else "casual"
+
+                # Generate content using AI
+                content = await self.content_generator.generate_post_content(
+                    topic=topic,
+                    platform=platform,
+                    tone=tone
+                )
+                return f"Here's a {platform} post for you:\n\n{content}"
+
+            # For general queries, provide helpful response
+            if "help" in message_lower or "what can you do" in message_lower:
+                return """I can help you with:
 - Generate AI images and videos for your posts
 - Create and schedule social media posts
 - Suggest content ideas and optimal posting times
@@ -132,10 +149,15 @@ class AIAssistant:
 
 Just tell me what you need!"""
 
-        if "content idea" in message_lower or "what should i post" in message_lower:
-            return "I can suggest content ideas! What topic or niche are you interested in? Which platform are you posting to?"
+            if "content idea" in message_lower or "what should i post" in message_lower:
+                return "I can suggest content ideas! What topic or niche are you interested in? Which platform are you posting to?"
 
-        return "I'm here to help with your social media management. What would you like to do?"
+            # Default helpful response
+            return "I'm here to help with your social media management. I can write posts, generate images, schedule content, and more. What would you like to do?"
+
+        except Exception as e:
+            # Fallback to simple response if AI fails
+            return f"I'm here to help with your social media management. What would you like to do? (Note: AI service temporarily unavailable)"
 
     def _generate_suggestions(self, message: str) -> List[str]:
         """Generate quick action suggestions based on message."""

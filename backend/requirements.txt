@@ -16,6 +16,15 @@ xformers>=0.0.23
 # Image processing
 Pillow>=10.2.0
 
+# Database
+sqlalchemy>=2.0.0
+
 # Utilities
 pydantic>=2.5.0
 pydantic-settings>=2.1.0
+
+# HTTP client for OAuth
+httpx>=0.26.0
+
+# Optional: Video processing
+opencv-python>=4.9.0

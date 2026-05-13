@@ -2,7 +2,10 @@
 from fastapi import HTTPException
 from typing import Optional
 import os
+from datetime import datetime, timedelta
 from dotenv import load_dotenv
+from database import get_engine, get_session, init_db
+from database.models import PlatformConnection
 
 load_dotenv()
 
@@ -21,7 +24,8 @@ class SocialAuthManager:
     """Manages OAuth authentication for social media platforms."""
 
     def __init__(self):
-        self.connections = {}
+        self.engine = init_db()
+        self.session = get_session(self.engine)
 
     def get_auth_url(self, platform: str, redirect_uri: str) -> str:
         """Generate OAuth authorization URL for platform."""
@@ -69,34 +73,82 @@ class SocialAuthManager:
         scope = "w_member_social"
         return f"https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id={LINKEDIN_CLIENT_ID}&redirect_uri={redirect_uri}&scope={scope}"
 
-    async def exchange_code_for_token(self, platform: str, code: str, redirect_uri: str) -> dict:
+    async def exchange_code_for_token(self, platform: str, code: str, redirect_uri: str, code_verifier: str = None) -> dict:
         """Exchange authorization code for access token."""
-        # Placeholder - will implement actual OAuth token exchange
-        return {
-            "access_token": "placeholder_token",
-            "expires_in": 3600,
-            "platform": platform
-        }
+        from .oauth_flows import exchange_code_for_token, get_user_info
+
+        # Get access token from platform
+        token_data = await exchange_code_for_token(platform, code, redirect_uri, code_verifier)
+
+        # Get user info
+        user_info = await get_user_info(platform, token_data["access_token"])
+
+        # Add username to token data
+        token_data["username"] = user_info.get("username") or user_info.get("name") or user_info.get("id")
+
+        return token_data
 
     def store_connection(self, user_id: str, platform: str, token_data: dict):
         """Store platform connection for user."""
-        if user_id not in self.connections:
-            self.connections[user_id] = {}
+        # Check if connection already exists
+        connection = self.session.query(PlatformConnection).filter(
+            PlatformConnection.user_id == user_id,
+            PlatformConnection.platform == platform
+        ).first()
 
-        self.connections[user_id][platform] = {
-            "access_token": token_data["access_token"],
-            "expires_in": token_data.get("expires_in"),
-            "connected": True
-        }
+        if connection:
+            # Update existing connection
+            connection.connected = True
+            connection.username = token_data.get("username")
+            connection.access_token = token_data["access_token"]
+            connection.refresh_token = token_data.get("refresh_token")
+            connection.expires_at = datetime.now() + timedelta(seconds=token_data.get("expires_in", 3600))
+            connection.updated_at = datetime.now()
+        else:
+            # Create new connection
+            connection = PlatformConnection(
+                user_id=user_id,
+                platform=platform,
+                connected=True,
+                username=token_data.get("username"),
+                access_token=token_data["access_token"],
+                refresh_token=token_data.get("refresh_token"),
+                expires_at=datetime.now() + timedelta(seconds=token_data.get("expires_in", 3600))
+            )
+            self.session.add(connection)
+
+        self.session.commit()
 
     def get_connection(self, user_id: str, platform: str) -> Optional[dict]:
         """Get stored connection for user and platform."""
-        return self.connections.get(user_id, {}).get(platform)
+        connection = self.session.query(PlatformConnection).filter(
+            PlatformConnection.user_id == user_id,
+            PlatformConnection.platform == platform,
+            PlatformConnection.connected == True
+        ).first()
+
+        if not connection:
+            return None
+
+        return {
+            "access_token": connection.access_token,
+            "refresh_token": connection.refresh_token,
+            "expires_at": connection.expires_at,
+            "connected": connection.connected,
+            "username": connection.username
+        }
 
     def disconnect(self, user_id: str, platform: str):
         """Disconnect platform for user."""
-        if user_id in self.connections and platform in self.connections[user_id]:
-            del self.connections[user_id][platform]
+        connection = self.session.query(PlatformConnection).filter(
+            PlatformConnection.user_id == user_id,
+            PlatformConnection.platform == platform
+        ).first()
+
+        if connection:
+            connection.connected = False
+            connection.updated_at = datetime.now()
+            self.session.commit()
 
 
 # Global auth manager instance
