@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 from models import get_pipeline
-from utils import save_image
+from utils import save_image, logger
 from .schemas import GenerationJob, JobResult
 from .websocket import ws_manager
 
@@ -15,6 +15,7 @@ from .websocket import ws_manager
 job_queue: asyncio.Queue[GenerationJob] = asyncio.Queue()
 executor = ThreadPoolExecutor(max_workers=1)  # Single worker for sequential GPU execution
 _worker_task: Optional[asyncio.Task] = None
+_shutdown_requested = False
 
 
 def run_generation(job: GenerationJob) -> JobResult:
@@ -96,15 +97,25 @@ async def queue_worker():
     Process jobs from queue sequentially.
 
     This runs forever in the background, processing one job at a time.
+    Supports graceful shutdown - finishes current job before exiting.
     """
+    global _shutdown_requested
     loop = asyncio.get_event_loop()
-    print("🔄 Queue worker started, waiting for jobs...")
+    logger.info("Queue worker started, waiting for jobs...")
 
-    while True:
-        # Wait for next job (blocks until available)
-        job = await job_queue.get()
+    while not _shutdown_requested:
+        try:
+            # Wait for next job with timeout to check shutdown flag
+            job = await asyncio.wait_for(job_queue.get(), timeout=1.0)
+        except asyncio.TimeoutError:
+            # No job available, check shutdown flag and continue
+            continue
 
-        print(f"⚙️  Processing job {job.index}/{job.total} (batch: {job.batch_id[:8]}...)")
+        logger.info("Processing job",
+                   batch_id=job.batch_id[:8],
+                   index=job.index,
+                   total=job.total,
+                   model=job.model)
 
         # Send "processing" event
         await ws_manager.send_event(job.batch_id, {
@@ -132,15 +143,25 @@ async def queue_worker():
         if result.status == "done":
             event_data["image"] = result.image_b64
             event_data["seed"] = result.seed_used
-            print(f"✓ Job {result.index}/{result.total} completed (seed: {result.seed_used})")
+            logger.info("Job completed",
+                       batch_id=result.batch_id[:8],
+                       index=result.index,
+                       total=result.total,
+                       seed=result.seed_used)
         else:
             event_data["error"] = result.error
-            print(f"✗ Job {result.index}/{result.total} failed: {result.error}")
+            logger.error("Job failed",
+                        batch_id=result.batch_id[:8],
+                        index=result.index,
+                        total=result.total,
+                        error=result.error)
 
         await ws_manager.send_event(job.batch_id, event_data)
 
         # Mark task as done
         job_queue.task_done()
+
+    logger.info("Queue worker exiting gracefully")
 
 
 async def start_queue_worker():
@@ -148,20 +169,33 @@ async def start_queue_worker():
     global _worker_task
     if _worker_task is None:
         _worker_task = asyncio.create_task(queue_worker())
-        print("✓ Queue worker task created")
 
 
 async def stop_queue_worker():
-    """Stop the queue worker task."""
-    global _worker_task
+    """Stop the queue worker task gracefully."""
+    global _worker_task, _shutdown_requested
     if _worker_task:
-        _worker_task.cancel()
+        logger.info("Graceful shutdown requested, finishing current job...")
+        _shutdown_requested = True
+
+        # Wait for worker to finish current job
         try:
-            await _worker_task
-        except asyncio.CancelledError:
-            pass
+            await asyncio.wait_for(_worker_task, timeout=300.0)  # 5 minute timeout
+            logger.info("Queue worker stopped gracefully")
+        except asyncio.TimeoutError:
+            logger.warning("Queue worker timeout, forcing shutdown")
+            _worker_task.cancel()
+            try:
+                await _worker_task
+            except asyncio.CancelledError:
+                pass
+
         _worker_task = None
-        print("✓ Queue worker stopped")
+        _shutdown_requested = False
+
+        # Shutdown executor
+        executor.shutdown(wait=True)
+        logger.info("Executor shutdown complete")
 
 
 def get_queue_size() -> int:

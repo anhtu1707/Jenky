@@ -1,14 +1,14 @@
-"""FastAPI application - Phase 2: Queue System + WebSocket."""
+"""FastAPI application - Phase 6: Polish & Optimization."""
 import os
 import uuid
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
 from models import get_pipeline, list_models
-from utils import save_image, get_vram_usage, get_device_info
+from utils import save_image, get_vram_usage, get_device_info, validate_generation_request, rate_limiter, logger
 from core import (
     GenerationJob,
     BatchRequest,
@@ -33,28 +33,30 @@ OUTPUTS_DIR = os.getenv("OUTPUTS_DIR", "../outputs")
 async def lifespan(app: FastAPI):
     """Startup and shutdown events."""
     # Startup
-    print("🚀 Jenky Backend Starting...")
-    print(f"📁 Outputs directory: {OUTPUTS_DIR}")
+    logger.info("Jenky Backend Starting...")
+    logger.info(f"Outputs directory: {OUTPUTS_DIR}")
 
     device_info = get_device_info()
     if device_info["available"]:
-        print(f"🎮 GPU: {device_info['device']}")
-        print(f"🔧 CUDA: {device_info['cuda_version']}")
+        logger.info("GPU detected", device=device_info['device'], cuda=device_info['cuda_version'])
     else:
-        print("⚠️  No GPU detected, using CPU (slow)")
+        logger.warning("No GPU detected, using CPU (slow)")
 
-    print(f"🤖 Available models: {', '.join(list_models())}")
+    models = list_models()
+    logger.info(f"Available models: {', '.join(models)}", model_count=len(models))
 
     # Start queue worker
     await start_queue_worker()
+    logger.info("Queue worker started")
 
-    print("✓ Ready")
+    logger.info("Backend ready")
 
     yield
 
     # Shutdown
-    print("👋 Shutting down...")
+    logger.info("Shutting down...")
     await stop_queue_worker()
+    logger.info("Shutdown complete")
 
 
 # FastAPI app
@@ -119,6 +121,17 @@ async def generate_single(request: SingleGenerationRequest):
     This endpoint will be replaced by /generate/batch in Phase 2.
     """
     try:
+        # Validate input
+        validate_generation_request(
+            prompt=request.prompt,
+            negative_prompt=request.negative_prompt,
+            steps=request.steps,
+            width=request.width,
+            height=request.height,
+            guidance_scale=request.guidance_scale,
+            count=1
+        )
+
         # Validate model
         if request.model not in list_models():
             raise HTTPException(
@@ -172,7 +185,7 @@ async def get_models():
 
 
 @app.post("/generate/batch", response_model=BatchResponse)
-async def generate_batch(request: BatchRequest):
+async def generate_batch(request: BatchRequest, http_request: Request):
     """
     Generate N images from a single prompt (batch generation).
 
@@ -180,6 +193,20 @@ async def generate_batch(request: BatchRequest):
     for real-time progress tracking.
     """
     try:
+        # Check rate limit
+        rate_limiter.check_limit(http_request)
+
+        # Validate input
+        validate_generation_request(
+            prompt=request.prompt,
+            negative_prompt=request.negative_prompt,
+            steps=request.steps,
+            width=request.width,
+            height=request.height,
+            guidance_scale=request.guidance_scale,
+            count=request.count
+        )
+
         # Validate model
         if request.model not in list_models():
             raise HTTPException(
@@ -189,7 +216,10 @@ async def generate_batch(request: BatchRequest):
 
         # Generate batch_id
         batch_id = str(uuid.uuid4())
-        count = min(request.count, 20)  # Max 20 images per batch
+        count = request.count  # Already validated
+
+        # Register batch for rate limiting
+        rate_limiter.add_batch(http_request, batch_id)
 
         # Create jobs
         job_ids = []
@@ -212,7 +242,7 @@ async def generate_batch(request: BatchRequest):
             await job_queue.put(job)
             job_ids.append(job_id)
 
-        print(f"📦 Batch created: {batch_id[:8]}... ({count} jobs)")
+        logger.info("Batch created", batch_id=batch_id[:8], count=count, model=request.model)
 
         return BatchResponse(
             batch_id=batch_id,

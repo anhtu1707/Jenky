@@ -5,9 +5,21 @@ import ImageCard from "./ImageCard";
 
 interface ResultGalleryProps {
   images: GeneratedImage[];
+  onClearGallery?: () => void;
 }
 
-export default function ResultGallery({ images }: ResultGalleryProps) {
+export default function ResultGallery({ images, onClearGallery }: ResultGalleryProps) {
+  const handleDownloadAll = () => {
+    images.forEach((image, index) => {
+      setTimeout(() => {
+        const link = document.createElement("a");
+        link.href = `data:image/png;base64,${image.image}`;
+        link.download = `jenky_${image.seed}_${Date.now()}_${index}.png`;
+        link.click();
+      }, index * 100); // Stagger downloads by 100ms
+    });
+  };
+
   if (images.length === 0) {
     return (
       <div className="text-center py-hero">
@@ -24,6 +36,22 @@ export default function ResultGallery({ images }: ResultGalleryProps) {
         <h3 className="text-heading-lg">
           Generated Images ({images.length})
         </h3>
+        <div className="flex items-center gap-md">
+          <button
+            onClick={handleDownloadAll}
+            className="px-4 py-2 bg-vercel-white text-vercel-black text-button rounded-standard shadow-border hover:shadow-elevation transition-shadow"
+          >
+            Download All
+          </button>
+          {onClearGallery && (
+            <button
+              onClick={onClearGallery}
+              className="px-4 py-2 bg-vercel-white text-gray-600 text-button rounded-standard shadow-border hover:shadow-elevation hover:text-vercel-black transition-all"
+            >
+              Clear Gallery
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Gallery Grid */}

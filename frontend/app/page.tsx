@@ -219,7 +219,7 @@ export default function HomePage() {
         {/* Result Gallery */}
         <div className="mt-xl">
           <div className="bg-vercel-white shadow-card rounded-comfortable p-xl">
-            <ResultGallery images={images} />
+            <ResultGallery images={images} onClearGallery={handleClearGallery} />
           </div>
         </div>
       </section>

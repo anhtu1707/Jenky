@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { GenerationRequest } from "@/lib/types";
 import ModelSelector, { MODELS } from "./ModelSelector";
 
@@ -19,6 +19,33 @@ export default function GenerationForm({ onSubmit, isGenerating }: GenerationFor
   const [height, setHeight] = useState(512);
   const [seed, setSeed] = useState(-1);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [promptHistory, setPromptHistory] = useState<string[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
+
+  // Load prompt history from localStorage
+  useEffect(() => {
+    const saved = localStorage.getItem("jenky_prompt_history");
+    if (saved) {
+      try {
+        setPromptHistory(JSON.parse(saved));
+      } catch (e) {
+        console.error("Failed to load prompt history:", e);
+      }
+    }
+  }, []);
+
+  // Save prompt to history
+  const saveToHistory = (promptText: string) => {
+    if (!promptText.trim()) return;
+
+    const newHistory = [
+      promptText,
+      ...promptHistory.filter((p) => p !== promptText),
+    ].slice(0, 10); // Keep last 10 prompts
+
+    setPromptHistory(newHistory);
+    localStorage.setItem("jenky_prompt_history", JSON.stringify(newHistory));
+  };
 
   // Update defaults when model changes
   const handleModelChange = (newModel: typeof model) => {
@@ -31,9 +58,12 @@ export default function GenerationForm({ onSubmit, isGenerating }: GenerationFor
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!prompt.trim()) return;
+  const handleSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!prompt.trim() || isGenerating) return;
+
+    // Save to history
+    saveToHistory(prompt.trim());
 
     onSubmit({
       prompt: prompt.trim(),
@@ -47,13 +77,38 @@ export default function GenerationForm({ onSubmit, isGenerating }: GenerationFor
     });
   };
 
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Ctrl+Enter or Cmd+Enter to submit
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        handleSubmit();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [prompt, negativePrompt, count, steps, width, height, seed, model, isGenerating]);
+
   return (
     <form onSubmit={handleSubmit} className="space-y-lg">
       {/* Prompt */}
       <div className="space-y-sm">
-        <label className="block text-body-medium text-vercel-black">
-          Prompt *
-        </label>
+        <div className="flex items-center justify-between">
+          <label className="block text-body-medium text-vercel-black">
+            Prompt *
+          </label>
+          {promptHistory.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowHistory(!showHistory)}
+              className="text-caption text-link-blue hover:underline"
+            >
+              {showHistory ? "Hide" : "Show"} History
+            </button>
+          )}
+        </div>
         <textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -62,6 +117,26 @@ export default function GenerationForm({ onSubmit, isGenerating }: GenerationFor
           disabled={isGenerating}
           required
         />
+        {showHistory && promptHistory.length > 0 && (
+          <div className="bg-gray-50 rounded-standard p-sm space-y-xs max-h-[200px] overflow-y-auto">
+            <p className="text-caption text-gray-600 mb-xs">Recent prompts:</p>
+            {promptHistory.map((historyPrompt, index) => (
+              <button
+                key={index}
+                type="button"
+                onClick={() => {
+                  setPrompt(historyPrompt);
+                  setShowHistory(false);
+                }}
+                className="w-full text-left px-2 py-1.5 text-body text-vercel-black hover:bg-vercel-white rounded-subtle transition-colors"
+              >
+                {historyPrompt.length > 80
+                  ? historyPrompt.substring(0, 80) + "..."
+                  : historyPrompt}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Negative Prompt */}
@@ -194,13 +269,18 @@ export default function GenerationForm({ onSubmit, isGenerating }: GenerationFor
       )}
 
       {/* Submit Button */}
-      <button
-        type="submit"
-        disabled={isGenerating || !prompt.trim()}
-        className="w-full px-4 py-3 bg-vercel-black text-vercel-white text-button font-medium rounded-standard hover:bg-gray-900 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-      >
-        {isGenerating ? "Generating..." : "Generate"}
-      </button>
+      <div className="space-y-xs">
+        <button
+          type="submit"
+          disabled={isGenerating || !prompt.trim()}
+          className="w-full px-4 py-3 bg-vercel-black text-vercel-white text-button font-medium rounded-standard hover:bg-gray-900 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+        >
+          {isGenerating ? "Generating..." : "Generate"}
+        </button>
+        <p className="text-caption text-gray-600 text-center">
+          Press <kbd className="px-1.5 py-0.5 bg-gray-100 rounded text-mono-caption">Ctrl+Enter</kbd> to submit
+        </p>
+      </div>
     </form>
   );
 }

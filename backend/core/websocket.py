@@ -3,6 +3,8 @@ from typing import Dict
 from fastapi import WebSocket
 import json
 
+from utils import logger
+
 
 class WebSocketManager:
     """Manage WebSocket connections per batch_id."""
@@ -14,13 +16,13 @@ class WebSocketManager:
         """Accept and store WebSocket connection."""
         await websocket.accept()
         self.active_connections[batch_id] = websocket
-        print(f"✓ WebSocket connected: {batch_id}")
+        logger.info("WebSocket connected", batch_id=batch_id[:8])
 
     def disconnect(self, batch_id: str):
         """Remove WebSocket connection."""
         if batch_id in self.active_connections:
             del self.active_connections[batch_id]
-            print(f"✗ WebSocket disconnected: {batch_id}")
+            logger.info("WebSocket disconnected", batch_id=batch_id[:8])
 
     async def send_event(self, batch_id: str, event_data: dict):
         """Send event to specific batch WebSocket."""
@@ -30,7 +32,7 @@ class WebSocketManager:
                     json.dumps(event_data)
                 )
             except Exception as e:
-                print(f"⚠ WebSocket send error for {batch_id}: {e}")
+                logger.warning("WebSocket send error", batch_id=batch_id[:8], error=str(e))
                 self.disconnect(batch_id)
 
     async def broadcast(self, event_data: dict):
@@ -40,7 +42,7 @@ class WebSocketManager:
             try:
                 await websocket.send_text(json.dumps(event_data))
             except Exception as e:
-                print(f"⚠ Broadcast error for {batch_id}: {e}")
+                logger.warning("Broadcast error", batch_id=batch_id[:8], error=str(e))
                 disconnected.append(batch_id)
 
         # Clean up disconnected

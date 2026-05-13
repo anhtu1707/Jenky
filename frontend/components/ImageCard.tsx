@@ -23,6 +23,7 @@ export default function ImageCard({ image }: ImageCardProps) {
           src={`data:image/png;base64,${image.image}`}
           alt={image.prompt}
           className="w-full h-full object-cover"
+          loading="lazy"
         />
 
         {/* Hover overlay */}
