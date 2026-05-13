@@ -5,17 +5,17 @@ websockets==12.0
 python-multipart==0.0.6
 python-dotenv==1.0.0
 
-# PyTorch and AI models
-torch==2.1.2
-torchvision==0.16.2
-diffusers==0.25.0
-transformers==4.36.2
-accelerate==0.25.0
-xformers==0.0.23.post1
+# PyTorch and AI models (updated for Python 3.12 compatibility)
+torch>=2.2.0
+torchvision>=0.17.0
+diffusers>=0.25.0
+transformers>=4.36.0
+accelerate>=0.25.0
+xformers>=0.0.23
 
 # Image processing
-Pillow==10.2.0
+Pillow>=10.2.0
 
 # Utilities
-pydantic==2.5.3
-pydantic-settings==2.1.0
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
