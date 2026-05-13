@@ -1,21 +1,34 @@
 "use client";
 
-import { useState } from "react";
-import { MessageSquare, Send, Sparkles, Lightbulb, Wand2 } from "lucide-react";
+import { useState, useRef, useEffect } from "react";
+import { MessageSquare, Send, Sparkles, Lightbulb, Wand2, Loader2 } from "lucide-react";
+import { chatWithAssistant, type AIMessage } from "@/lib/social-api";
 
 interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: number;
+  tool_calls?: any[];
+  suggestions?: string[];
 }
 
 export default function AIAssistantTab() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!input.trim() || isProcessing) return;
 
@@ -29,22 +42,47 @@ export default function AIAssistantTab() {
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
     setIsProcessing(true);
+    setError(null);
 
-    // Placeholder for AI response
-    setTimeout(() => {
+    try {
+      const response: AIMessage = await chatWithAssistant(input);
+
       const aiMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        content: "AI Assistant is coming soon. This will help you with content creation, scheduling, and social media management.",
+        content: response.message,
+        timestamp: Date.now(),
+        tool_calls: response.tool_calls,
+        suggestions: response.suggestions,
+      };
+
+      setMessages((prev) => [...prev, aiMessage]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to get response");
+      const errorMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: "assistant",
+        content: "Sorry, I encountered an error. Please try again.",
         timestamp: Date.now(),
       };
-      setMessages((prev) => [...prev, aiMessage]);
+      setMessages((prev) => [...prev, errorMessage]);
+    } finally {
       setIsProcessing(false);
-    }, 1000);
+    }
+  };
+
+  const handleSuggestionClick = (suggestion: string) => {
+    setInput(suggestion);
   };
 
   return (
     <div className="space-y-lg">
+      {error && (
+        <div className="bg-block-pink border-l-4 border-error-red p-lg rounded-comfortable">
+          <p className="text-body text-vercel-black">{error}</p>
+        </div>
+      )}
+
       <div className="flex items-center gap-md">
         <MessageSquare size={32} className="text-vercel-black" />
         <h2 className="text-heading-lg">AI Assistant</h2>
@@ -95,32 +133,63 @@ export default function AIAssistantTab() {
         </div>
       ) : (
         <div className="bg-vercel-white shadow-card rounded-comfortable p-xl">
-          <div className="space-y-md mb-lg max-h-96 overflow-y-auto">
+          <div className="space-y-md mb-lg max-h-[500px] overflow-y-auto">
             {messages.map((message) => (
-              <div
-                key={message.id}
-                className={`flex ${
-                  message.role === "user" ? "justify-end" : "justify-start"
-                }`}
-              >
+              <div key={message.id}>
                 <div
-                  className={`max-w-2xl px-lg py-md rounded-comfortable ${
-                    message.role === "user"
-                      ? "bg-vercel-black text-vercel-white"
-                      : "bg-gray-50 text-vercel-black"
+                  className={`flex ${
+                    message.role === "user" ? "justify-end" : "justify-start"
                   }`}
                 >
-                  <p className="text-body">{message.content}</p>
+                  <div
+                    className={`max-w-2xl px-lg py-md rounded-comfortable ${
+                      message.role === "user"
+                        ? "bg-vercel-black text-vercel-white"
+                        : "bg-gray-50 text-vercel-black"
+                    }`}
+                  >
+                    <p className="text-body whitespace-pre-wrap">{message.content}</p>
+                  </div>
                 </div>
+
+                {/* Tool calls indicator */}
+                {message.tool_calls && message.tool_calls.length > 0 && (
+                  <div className="flex justify-start mt-sm">
+                    <div className="max-w-2xl px-md py-sm rounded-standard bg-block-lilac">
+                      <p className="text-caption text-vercel-black">
+                        Called tools: {message.tool_calls.map(tc => tc.tool).join(", ")}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Suggestions */}
+                {message.suggestions && message.suggestions.length > 0 && (
+                  <div className="flex justify-start mt-sm">
+                    <div className="flex flex-wrap gap-xs">
+                      {message.suggestions.map((suggestion, idx) => (
+                        <button
+                          key={idx}
+                          onClick={() => handleSuggestionClick(suggestion)}
+                          className="px-md py-xs bg-vercel-white text-caption text-gray-600 rounded-standard shadow-border hover:shadow-elevation transition-shadow"
+                        >
+                          {suggestion}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
             {isProcessing && (
               <div className="flex justify-start">
-                <div className="max-w-2xl px-lg py-md rounded-comfortable bg-gray-50">
+                <div className="max-w-2xl px-lg py-md rounded-comfortable bg-gray-50 flex items-center gap-md">
+                  <Loader2 size={18} className="animate-spin text-gray-600" />
                   <p className="text-body text-gray-600">Thinking...</p>
                 </div>
               </div>
             )}
+            <div ref={messagesEndRef} />
           </div>
         </div>
       )}
