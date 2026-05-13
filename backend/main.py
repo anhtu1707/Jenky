@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from dotenv import load_dotenv
 
 from models import get_pipeline, list_models
+from models.video_pipelines import SVDPipeline, AnimateDiffPipeline
 from utils import save_image, get_vram_usage, get_device_info, validate_generation_request, rate_limiter, logger
 from core import (
     GenerationJob,
@@ -19,6 +20,12 @@ from core import (
     stop_queue_worker,
     get_queue_size,
     ws_manager,
+)
+from core.video_schemas import (
+    VideoGenerationRequest,
+    VideoGenerationResponse,
+    VideoBatchRequest,
+    VideoBatchResponse,
 )
 from social import (
     auth_manager,
@@ -294,6 +301,77 @@ async def websocket_endpoint(websocket: WebSocket, batch_id: str):
             await websocket.receive_text()
     except WebSocketDisconnect:
         ws_manager.disconnect(batch_id)
+
+
+# Video Generation Endpoints
+
+# Initialize video pipelines
+video_pipelines = {
+    "svd": SVDPipeline(),
+    "animatediff": AnimateDiffPipeline(),
+}
+
+
+@app.post("/video/generate/single", response_model=VideoGenerationResponse)
+async def generate_video_single(request: VideoGenerationRequest):
+    """
+    Generate a single video (for testing).
+
+    Note: Currently returns placeholder video.
+    Real video generation requires additional dependencies.
+    """
+    try:
+        # Get video pipeline
+        if request.model not in video_pipelines:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Model '{request.model}' not found. Available: {list(video_pipelines.keys())}"
+            )
+
+        pipeline = video_pipelines[request.model]
+
+        # Generate video frames
+        frames, seed_used = pipeline.generate(
+            prompt=request.prompt,
+            negative_prompt=request.negative_prompt,
+            num_frames=request.num_frames,
+            fps=request.fps,
+            width=request.width,
+            height=request.height,
+            num_inference_steps=request.num_inference_steps,
+            guidance_scale=request.guidance_scale,
+            seed=request.seed,
+        )
+
+        # Save video
+        batch_id = "single_video"
+        output_path = os.path.join(OUTPUTS_DIR, f"{batch_id}_{seed_used}")
+        os.makedirs(OUTPUTS_DIR, exist_ok=True)
+
+        filepath = pipeline.save_video(frames, output_path, fps=request.fps)
+        duration = request.num_frames / request.fps
+
+        logger.info("Video generated", model=request.model, frames=request.num_frames, seed=seed_used)
+
+        return VideoGenerationResponse(
+            success=True,
+            filepath=filepath,
+            seed=seed_used,
+            model=request.model,
+            num_frames=request.num_frames,
+            fps=request.fps,
+            duration_seconds=duration
+        )
+
+    except Exception as e:
+        logger.error("Video generation failed", error=str(e))
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/video/models/list")
+async def get_video_models():
+    """List all available video models."""
+    return {"models": list(video_pipelines.keys())}
 
 
 # Social Media Management Endpoints
