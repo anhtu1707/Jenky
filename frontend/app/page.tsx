@@ -7,13 +7,17 @@ import ResultGallery from "@/components/ResultGallery";
 import Sidebar from "@/components/Sidebar";
 import HistoryTab from "@/components/HistoryTab";
 import SettingsTab from "@/components/SettingsTab";
+import GenerateVideoTab from "@/components/GenerateVideoTab";
+import PostsTab from "@/components/PostsTab";
+import ScheduleTab from "@/components/ScheduleTab";
+import AIAssistantTab from "@/components/AIAssistantTab";
 import { GenerationRequest, GeneratedImage, WebSocketEvent } from "@/lib/types";
 import { submitBatch, getQueueStatus } from "@/lib/api";
 import { GenerationWebSocket } from "@/lib/websocket";
 import { AlertTriangle, X } from "lucide-react";
 
 export default function HomePage() {
-  const [activeTab, setActiveTab] = useState("generate");
+  const [activeTab, setActiveTab] = useState("generate-image");
   const [isGenerating, setIsGenerating] = useState(false);
   const [queueDepth, setQueueDepth] = useState(0);
   const [currentJob, setCurrentJob] = useState<{
@@ -197,7 +201,7 @@ export default function HomePage() {
         )}
 
         {/* Tab Content */}
-        {activeTab === "generate" && (
+        {activeTab === "generate-image" && (
           <>
             {/* Hero Section */}
             <section className="max-w-7xl mx-auto px-xl py-hero">
@@ -237,6 +241,38 @@ export default function HomePage() {
           </>
         )}
 
+        {activeTab === "generate-video" && (
+          <section className="max-w-7xl mx-auto px-xl py-section">
+            <div className="bg-vercel-white shadow-card rounded-comfortable p-xl">
+              <GenerateVideoTab />
+            </div>
+          </section>
+        )}
+
+        {activeTab === "posts" && (
+          <section className="max-w-7xl mx-auto px-xl py-section">
+            <div className="bg-vercel-white shadow-card rounded-comfortable p-xl">
+              <PostsTab />
+            </div>
+          </section>
+        )}
+
+        {activeTab === "schedule" && (
+          <section className="max-w-7xl mx-auto px-xl py-section">
+            <div className="bg-vercel-white shadow-card rounded-comfortable p-xl">
+              <ScheduleTab />
+            </div>
+          </section>
+        )}
+
+        {activeTab === "ai-assistant" && (
+          <section className="max-w-7xl mx-auto px-xl py-section">
+            <div className="bg-vercel-white shadow-card rounded-comfortable p-xl">
+              <AIAssistantTab />
+            </div>
+          </section>
+        )}
+
         {activeTab === "gallery" && (
           <section className="max-w-7xl mx-auto px-xl py-section">
             <div className="bg-vercel-white shadow-card rounded-comfortable p-xl">
@@ -263,11 +299,6 @@ export default function HomePage() {
 
         {/* Footer */}
         <footer className="border-t border-gray-100 py-xl">
-          <div className="max-w-7xl mx-auto px-xl text-center">
-            <p className="text-caption text-gray-600">
-              Built with Claude Code • Phase 6 Complete
-            </p>
-          </div>
         </footer>
       </div>
     </main>
